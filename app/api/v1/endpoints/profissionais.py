@@ -29,7 +29,7 @@ def read_profissionais(
         )
     else:
         base_query = """
-            SELECT pes.nome AS "NOME_PROFISSIONAL", serv.matricula AS "PROF_RESPONSAVEL"
+            SELECT serv.matricula AS "MATRICULA", pes.nome AS "NOME_PROFISSIONAL", serv.matricula AS "PROF_RESPONSAVEL"
             FROM agh.rap_servidores serv LEFT JOIN agh.rap_pessoas_fisicas pes ON pes.codigo = serv.pes_codigo
             WHERE serv.ind_situacao = 'A'
         """
