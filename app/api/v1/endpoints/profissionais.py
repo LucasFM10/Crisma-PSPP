@@ -47,9 +47,19 @@ def read_profissional_by_id(matricula: int, conn: Connection = Depends(get_db_co
     if settings.USE_MOCK_DATA:
         result = mock_service.get_mock_data_by_id("profissionais.json", matricula, "PROF_RESPONSAVEL")
     else:
-        query = text("SELECT pes.nome AS \"NOME_PROFISSIONAL\", serv.matricula AS \"PROF_RESPONSAVEL\" FROM agh.rap_servidores serv LEFT JOIN agh.rap_pessoas_fisicas pes ON pes.codigo = serv.pes_codigo WHERE serv.ind_situacao = 'A' AND serv.matricula = :matricula")
+        query = text("""
+            SELECT 
+                serv.matricula AS "MATRICULA", 
+                pes.nome AS "NOME_PROFISSIONAL", 
+                serv.matricula AS "PROF_RESPONSAVEL" 
+            FROM agh.rap_servidores serv 
+            LEFT JOIN agh.rap_pessoas_fisicas pes ON pes.codigo = serv.pes_codigo 
+            WHERE serv.ind_situacao = 'A' AND serv.matricula = :matricula
+        """)
+        # --- FIM DA CORREÇÃO ---
         result = conn.execute(query, {"matricula": matricula}).fetchone()
     
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profissional não encontrado ou inativo")
+    
     return result
