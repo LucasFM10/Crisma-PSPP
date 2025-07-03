@@ -3,7 +3,7 @@ from typing import Optional
 
 class Paciente(BaseModel):
     NOME_PACIENTE: str
-    PRONTUARIO_PAC: int
+    PRONTUARIO_PAC: Optional[int] = None
     DDD_FONE_RESIDENCIAL: Optional[str] = None
     FONE_RESIDENCIAL: Optional[str] = None
     DDD_FONE_RECADO: Optional[str] = None

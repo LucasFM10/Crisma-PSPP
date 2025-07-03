@@ -1,19 +1,17 @@
-# Byte-compiled / cache
+# Bytecode do Python
 __pycache__/
-*.py[cod]
-*.so
+**/__pycache__/
+*.pyc
 
-# Environment
-.env
+# Ambientes virtuais
+.venv/
 venv/
+ENV/
+env/
 
-# IDEs e editores
+# Arquivos de configuração sensíveis
+.env
+
+# IDEs
 .vscode/
 .idea/
-
-# Arquivos temporários
-*.log
-*.tmp
-
-# Dumps e scripts temporários (opcional)
-dump_data.py
