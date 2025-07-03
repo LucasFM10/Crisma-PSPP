@@ -7,13 +7,26 @@ from app.schemas.profissional import Profissional
 from app.core.config import settings
 from app.db import mock_service
 
+from typing import List, Optional, Generator 
+
 router = APIRouter()
+
+# --- NOVA DEPENDÊNCIA INTELIGENTE ---
+def db_provider() -> Generator[Optional[Connection], None, None]:
+    """
+    Fornece uma conexão com o banco de dados somente se os dados mock não estiverem em uso.
+    """
+    if not settings.USE_MOCK_DATA:
+        yield from get_db_connection()
+    else:
+        yield None
 
 @router.get("/", response_model=List[Profissional], summary="Lista ou busca profissionais com paginação")
 def read_profissionais(
     term: Optional[str] = None, q: Optional[str] = None,
     page: Optional[int] = None, skip: int = 0, limit: int = 25,
-    conn: Connection = Depends(get_db_connection)
+    # --- CORREÇÃO APLICADA AQUI ---
+    conn: Optional[Connection] = Depends(db_provider)
 ):
     search_query = term or q
     if page and page > 0:
@@ -23,7 +36,7 @@ def read_profissionais(
         results = mock_service.get_mock_data(
             filename="profissionais.json",
             term=search_query,
-            key_fields=["NOME_PROFISSIONAL", "PROF_RESPONSAVEL"],
+            key_fields=["NOME_PROFISSIONAL", "MATRICULA"],
             skip=skip,
             limit=limit
         )
@@ -43,9 +56,13 @@ def read_profissionais(
     return results
 
 @router.get("/{matricula}", response_model=Profissional, summary="Busca um profissional pela matrícula")
-def read_profissional_by_id(matricula: int, conn: Connection = Depends(get_db_connection)):
+def read_profissional_by_id(
+    matricula: int, 
+    # --- CORREÇÃO APLICADA AQUI ---
+    conn: Optional[Connection] = Depends(db_provider)
+):
     if settings.USE_MOCK_DATA:
-        result = mock_service.get_mock_data_by_id("profissionais.json", matricula, "PROF_RESPONSAVEL")
+        result = mock_service.get_mock_data_by_id("profissionais.json", matricula, "MATRICULA")
     else:
         query = text("""
             SELECT 
@@ -56,7 +73,6 @@ def read_profissional_by_id(matricula: int, conn: Connection = Depends(get_db_co
             LEFT JOIN agh.rap_pessoas_fisicas pes ON pes.codigo = serv.pes_codigo 
             WHERE serv.ind_situacao = 'A' AND serv.matricula = :matricula
         """)
-        # --- FIM DA CORREÇÃO ---
         result = conn.execute(query, {"matricula": matricula}).fetchone()
     
     if result is None:

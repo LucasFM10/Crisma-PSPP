@@ -7,13 +7,26 @@ from app.schemas.procedimento import Procedimento
 from app.core.config import settings
 from app.db import mock_service
 
+from typing import List, Optional, Generator 
+
 router = APIRouter()
+
+# --- NOVA DEPENDÊNCIA INTELIGENTE ---
+def db_provider() -> Generator[Optional[Connection], None, None]:
+    """
+    Fornece uma conexão com o banco de dados somente se os dados mock não estiverem em uso.
+    """
+    if not settings.USE_MOCK_DATA:
+        yield from get_db_connection()
+    else:
+        yield None
 
 @router.get("/", response_model=List[Procedimento], summary="Lista ou busca procedimentos com paginação")
 def read_procedimentos(
     term: Optional[str] = None, q: Optional[str] = None,
     page: Optional[int] = None, skip: int = 0, limit: int = 25,
-    conn: Connection = Depends(get_db_connection)
+    # --- CORREÇÃO APLICADA AQUI ---
+    conn: Optional[Connection] = Depends(db_provider)
 ):
     search_query = term or q
     if page and page > 0:
@@ -42,7 +55,11 @@ def read_procedimentos(
     return results
 
 @router.get("/{cod_procedimento}", response_model=Procedimento, summary="Busca um procedimento pelo código")
-def read_procedimento_by_id(cod_procedimento: int, conn: Connection = Depends(get_db_connection)):
+def read_procedimento_by_id(
+    cod_procedimento: int, 
+    # --- CORREÇÃO APLICADA AQUI ---
+    conn: Optional[Connection] = Depends(db_provider)
+):
     if settings.USE_MOCK_DATA:
         result = mock_service.get_mock_data_by_id("procedimentos.json", cod_procedimento, "COD_PROCEDIMENTO")
     else:
