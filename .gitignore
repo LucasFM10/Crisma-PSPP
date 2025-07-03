@@ -1,0 +1,19 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*.so
+
+# Environment
+.env
+venv/
+
+# IDEs e editores
+.vscode/
+.idea/
+
+# Arquivos temporários
+*.log
+*.tmp
+
+# Dumps e scripts temporários (opcional)
+dump_data.py
