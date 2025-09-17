@@ -13,65 +13,53 @@ OUTPUT_DIR = "app/db/mock_data"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 def export_data():
-    """
-    Conecta ao banco, executa as queries de forma dependente 
-    (procedimentos -> especialidades) e salva os resultados em JSON.
-    """
     print("Iniciando a exportação de dados do banco...")
+
     engine = create_engine(str(settings.DATABASE_URL))
-    
     all_data_to_write = {}
 
     with engine.connect() as conn:
-        # 1. Obter os Procedimentos e suas Especialidades associadas
-        # Esta query é baseada na lógica do seu endpoint para garantir consistência.
-        # Adicionamos a coluna da chave estrangeira da especialidade.
-        print("Buscando procedimentos com especialidades associadas...")
-        procedimentos_query = text("""
+        # 1. Buscar as 100 primeiras especialidades ativas
+        print("Buscando até 100 especialidades ativas...")
+        especialidades_query = text("""
+            SELECT esp.seq AS "COD_ESPECIALIDADE", esp.nome_especialidade AS "NOME_ESPECIALIDADE"
+            FROM agh.agh_especialidades esp
+            WHERE esp.ind_situacao = 'A'
+            ORDER BY esp.seq
+            FETCH FIRST 100 ROWS ONLY
+        """)
+        result_especialidades = conn.execute(especialidades_query)
+        especialidades_data = [dict(row._mapping) for row in result_especialidades]
+        all_data_to_write["especialidades.json"] = especialidades_data
+        print(f"-> {len(especialidades_data)} especialidades ativas encontradas.")
+
+        # 2. Para cada especialidade, buscar até 100 procedimentos associados
+        procedimentos_list = []
+
+        procedimentos_query_template = text("""
             SELECT
                 phi.seq AS "COD_PROCEDIMENTO",
                 phi.descricao AS "PROCEDIMENTO",
                 php.esp_seq AS "COD_ESPECIALIDADE_FK"
-            FROM
-                agh.fat_proced_hosp_internos phi
-            JOIN
-                agh.aac_proced_hosp_especialidades php ON phi.seq = php.phi_seq
-            WHERE
-                php.ind_consulta = 'N'
-            ORDER BY
-                phi.seq
-            FETCH FIRST :limit ROWS ONLY
+            FROM agh.aac_proced_hosp_especialidades php
+            JOIN agh.fat_proced_hosp_internos phi ON phi.seq = php.phi_seq
+            WHERE php.ind_consulta = 'N'
+              AND php.esp_seq = :esp_seq
+            ORDER BY phi.seq
+            FETCH FIRST 100 ROWS ONLY
         """)
-        result_procedimentos = conn.execute(procedimentos_query, {"limit": ROW_LIMIT})
-        procedimentos_data = [dict(row._mapping) for row in result_procedimentos]
-        all_data_to_write["procedimentos.json"] = procedimentos_data
-        print(f"-> {len(procedimentos_data)} procedimentos com FK de especialidade encontrados.")
 
-        # 2. Extrair IDs únicos de especialidades dos procedimentos obtidos
-        if procedimentos_data:
-            specialty_ids = sorted(list(set(p["COD_ESPECIALIDADE_FK"] for p in procedimentos_data)))
-            print(f"Encontrados {len(specialty_ids)} IDs de especialidades únicas para buscar.")
+        for esp in especialidades_data:
+            esp_seq = esp["COD_ESPECIALIDADE"]
+            print(f"Buscando procedimentos para especialidade {esp_seq} - {esp['NOME_ESPECIALIDADE']}...")
+            result_procedimentos = conn.execute(procedimentos_query_template, {"esp_seq": esp_seq})
+            procedimentos_data = [dict(row._mapping) for row in result_procedimentos]
+            procedimentos_list.extend(procedimentos_data)
+            print(f"-> {len(procedimentos_data)} procedimentos encontrados para especialidade {esp_seq}")
 
-            # 3. Construir e executar a query para buscar apenas essas especialidades
-            if specialty_ids:
-                especialidades_query = text("""
-                    SELECT esp.seq AS "COD_ESPECIALIDADE", esp.nome_especialidade AS "NOME_ESPECIALIDADE"
-                    FROM agh.agh_especialidades esp
-                    WHERE esp.ind_situacao = 'A' AND esp.seq IN :ids
-                    ORDER BY esp.seq
-                """)
-                result_especialidades = conn.execute(especialidades_query, {"ids": tuple(specialty_ids)})
-                especialidades_data = [dict(row._mapping) for row in result_especialidades]
-                all_data_to_write["especialidades.json"] = especialidades_data
-            else:
-                all_data_to_write["especialidades.json"] = [] # Garante arquivo vazio se não encontrar IDs
-        else:
-            # Caso a query de procedimentos não retorne nada
-            all_data_to_write["especialidades.json"] = []
-        
-        print(f"-> {len(all_data_to_write.get('especialidades.json', []))} especialidades correspondentes salvas.")
+        all_data_to_write["procedimentos.json"] = procedimentos_list
 
-        # 4. Processar as outras tabelas independentes (profissionais, pacientes)
+        # 3. Exportar outras tabelas independentes (profissionais, pacientes) como antes
         INDEPENDENT_QUERIES = {
             "profissionais.json": """
                 SELECT serv.matricula AS "MATRICULA", pes.nome AS "NOME_PROFISSIONAL", serv.matricula AS "PROF_RESPONSAVEL"
@@ -102,7 +90,7 @@ def export_data():
             all_data_to_write[filename] = data
             print(f"-> {len(data)} registros encontrados para {filename}.")
 
-    # 5. Escrever todos os dados coletados para os arquivos JSON
+    # 4. Salvar os arquivos JSON
     print("\nSalvando arquivos JSON...")
     for filename, data in all_data_to_write.items():
         filepath = os.path.join(OUTPUT_DIR, filename)
