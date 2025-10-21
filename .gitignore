@@ -9,9 +9,6 @@ venv/
 ENV/
 env/
 
-# Arquivos de configuração sensíveis
-.env
-
 # IDEs
 .vscode/
 .idea/
